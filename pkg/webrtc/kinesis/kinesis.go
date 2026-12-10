@@ -153,6 +153,10 @@ func Dial(ctx context.Context, rawURL string, pc *pion.PeerConnection, opts Opti
 	close(offerSent)
 
 	go func() {
+		// A master may trickle candidates before its answer; Pion takes
+		// them only after the remote description, so hold them until then.
+		var answered bool
+		var early []string
 		for {
 			_, b, err := ws.ReadMessage()
 			if err != nil {
@@ -169,10 +173,23 @@ func Dial(ctx context.Context, rawURL string, pc *pion.PeerConnection, opts Opti
 				if err = json.Unmarshal(res.Payload, &sd); err == nil {
 					err = conn.SetAnswer(sd.SDP)
 				}
+				if err == nil {
+					answered = true
+					for _, c := range early {
+						if err = conn.AddCandidate(c); err != nil {
+							break
+						}
+					}
+					early = nil
+				}
 			case "ICE_CANDIDATE":
 				var ci pion.ICECandidateInit
 				if err = json.Unmarshal(res.Payload, &ci); err == nil {
-					err = conn.AddCandidate(ci.Candidate)
+					if answered {
+						err = conn.AddCandidate(ci.Candidate)
+					} else {
+						early = append(early, ci.Candidate)
+					}
 				}
 			}
 			if err != nil {
