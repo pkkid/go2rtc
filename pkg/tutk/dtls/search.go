@@ -14,12 +14,9 @@ import (
 // completed the DTLS handshake.
 var ErrSearchTimeout = errors.New("dtls: search found no camera")
 
-// searchWindow is how long a search sends its request, and searchGrace how
-// long it keeps listening for more candidates once one has answered.
-var (
-	searchWindow = 5 * time.Second
-	searchGrace  = 300 * time.Millisecond
-)
+// searchWindow is how long a search sends its request and collects
+// answers. It does not end early: an answer is not yet the camera.
+var searchWindow = 5 * time.Second
 
 // SearchTarget is where a LAN search sends its discovery request, and the
 // subnet an answer must come from to count.
@@ -88,11 +85,11 @@ func broadcastTarget(ipn *net.IPNet) (SearchTarget, bool) {
 // inside a target's subnet (naming the UID, if it names one) is only a
 // candidate: candidates are dialed in arrival order, again without the
 // auth key, and the first whose DTLS handshake succeeds with the PSK from
-// enr is the camera. None left is ErrSearchTimeout. Nothing is printed
-// about the search, whatever verbose says.
-func SearchDTLS(targets []SearchTarget, uid, enr string, verbose bool) (*DTLSConn, error) {
+// enr is the camera. None left is ErrSearchTimeout. The connection is
+// quiet: verbose is ignored, so no address or UID is ever printed.
+func SearchDTLS(targets []SearchTarget, uid, enr string, _ bool) (*DTLSConn, error) {
 	for _, addr := range search(targets, uid) {
-		if c, err := DialDTLS(addr.IP.String(), addr.Port, uid, "", enr, verbose); err == nil {
+		if c, err := DialDTLS(addr.IP.String(), addr.Port, uid, "", enr, false); err == nil {
 			return c, nil
 		}
 	}
@@ -100,8 +97,7 @@ func SearchDTLS(targets []SearchTarget, uid, enr string, verbose bool) (*DTLSCon
 }
 
 // search sends the stage 1 discovery to every target every 100 ms until
-// searchWindow ends, or until searchGrace after the first answer, and
-// returns the candidates in arrival order.
+// searchWindow ends, and returns the candidates in arrival order.
 func search(targets []SearchTarget, uid string) []*net.UDPAddr {
 	if len(targets) == 0 {
 		return nil
@@ -156,9 +152,6 @@ func search(targets []SearchTarget, uid string) []*net.UDPAddr {
 		}
 		seen[addr.String()] = true
 		found = append(found, addr)
-		if end := time.Now().Add(searchGrace); len(found) == 1 && end.Before(deadline) {
-			deadline = end
-		}
 	}
 	return found
 }

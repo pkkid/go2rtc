@@ -78,17 +78,19 @@ type AuthResponse struct {
 }
 
 func Dial(rawURL string) (*Client, error) {
-	return dial(rawURL, nil)
+	return dial(rawURL, false, nil)
 }
 
 // DialSearch connects as Dial does, but finds the camera by a LAN search
 // for its UID (dtls.SearchDTLS) instead of the URL's host, which it
-// ignores. The search never sends the auth key.
+// ignores. The search never sends the auth key, and the client is quiet
+// whatever the URL's verbose says: nothing prints the host or UID. No
+// targets is dtls.ErrSearchTimeout.
 func DialSearch(rawURL string, targets []dtls.SearchTarget) (*Client, error) {
-	return dial(rawURL, targets)
+	return dial(rawURL, true, targets)
 }
 
-func dial(rawURL string, search []dtls.SearchTarget) (*Client, error) {
+func dial(rawURL string, search bool, targets []dtls.SearchTarget) (*Client, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return nil, fmt.Errorf("wyze: invalid URL: %w", err)
@@ -106,7 +108,7 @@ func dial(rawURL string, search []dtls.SearchTarget) (*Client, error) {
 		enr:     query.Get("enr"),
 		mac:     query.Get("mac"),
 		model:   query.Get("model"),
-		verbose: query.Get("verbose") == "true",
+		verbose: query.Get("verbose") == "true" && !search,
 	}
 
 	c.authKey = string(dtls.CalculateAuthKey(c.enr, c.mac))
@@ -115,8 +117,8 @@ func dial(rawURL string, search []dtls.SearchTarget) (*Client, error) {
 		fmt.Printf("[Wyze] Connecting to %s (UID: %s)\n", c.host, c.uid)
 	}
 
-	if search != nil {
-		c.conn, err = dtls.SearchDTLS(search, c.uid, c.enr, c.verbose)
+	if search {
+		c.conn, err = dtls.SearchDTLS(targets, c.uid, c.enr, false)
 		if err != nil {
 			return nil, fmt.Errorf("wyze: search failed: %w", err)
 		}

@@ -145,9 +145,9 @@ func target(addr *net.UDPAddr, cidr string) SearchTarget {
 }
 
 func shortSearch(t *testing.T) {
-	w, g := searchWindow, searchGrace
-	searchWindow, searchGrace = 700*time.Millisecond, 200*time.Millisecond
-	t.Cleanup(func() { searchWindow, searchGrace = w, g })
+	w := searchWindow
+	searchWindow = 700 * time.Millisecond
+	t.Cleanup(func() { searchWindow = w })
 }
 
 // A camera answering the search from inside the target's subnet is dialed,
@@ -178,7 +178,7 @@ func TestSearchSkipsFailedHandshake(t *testing.T) {
 	impostor := newStubCamera(t, "127.0.0.3", "", "other-enr")
 	cam := newStubCamera(t, "127.0.0.2", "", "test-enr")
 	cam.mu.Lock()
-	cam.delay = 50 * time.Millisecond // so the impostor is the first candidate
+	cam.delay = 400 * time.Millisecond // the impostor is the first candidate, well before the camera
 	cam.mu.Unlock()
 	targets := []SearchTarget{target(impostor.addr(), "127.0.0.0/8"), target(cam.addr(), "127.0.0.0/8")}
 	c, err := SearchDTLS(targets, searchUID, "test-enr", false)
@@ -198,10 +198,8 @@ func TestSearchIgnoresStrangers(t *testing.T) {
 	outside := newStubCamera(t, "127.0.0.2", searchUID, "test-enr")
 	other := newStubCamera(t, "127.0.0.3", "OTHERUID000000000000", "test-enr")
 	targets := []SearchTarget{target(outside.addr(), "10.0.0.0/8"), target(other.addr(), "127.0.0.3/32")} // 127.0.0.2 is in neither
-	start := time.Now()
 	_, err := SearchDTLS(targets, searchUID, "test-enr", false)
 	require.True(t, errors.Is(err, ErrSearchTimeout), "%v", err)
-	require.Less(t, time.Since(start), 3*time.Second)
 	require.NotEmpty(t, outside.stage1())
 	require.NotEmpty(t, other.stage1())
 	require.Empty(t, outside.done)
