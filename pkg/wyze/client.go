@@ -78,6 +78,17 @@ type AuthResponse struct {
 }
 
 func Dial(rawURL string) (*Client, error) {
+	return dial(rawURL, nil)
+}
+
+// DialSearch connects as Dial does, but finds the camera by a LAN search
+// for its UID (dtls.SearchDTLS) instead of the URL's host, which it
+// ignores. The search never sends the auth key.
+func DialSearch(rawURL string, targets []dtls.SearchTarget) (*Client, error) {
+	return dial(rawURL, targets)
+}
+
+func dial(rawURL string, search []dtls.SearchTarget) (*Client, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return nil, fmt.Errorf("wyze: invalid URL: %w", err)
@@ -104,7 +115,12 @@ func Dial(rawURL string) (*Client, error) {
 		fmt.Printf("[Wyze] Connecting to %s (UID: %s)\n", c.host, c.uid)
 	}
 
-	if err := c.connect(); err != nil {
+	if search != nil {
+		c.conn, err = dtls.SearchDTLS(search, c.uid, c.enr, c.verbose)
+		if err != nil {
+			return nil, fmt.Errorf("wyze: search failed: %w", err)
+		}
+	} else if err := c.connect(); err != nil {
 		c.Close()
 		return nil, err
 	}

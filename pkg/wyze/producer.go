@@ -11,6 +11,7 @@ import (
 	"github.com/AlexxIT/go2rtc/pkg/h264/annexb"
 	"github.com/AlexxIT/go2rtc/pkg/h265"
 	"github.com/AlexxIT/go2rtc/pkg/tutk"
+	"github.com/AlexxIT/go2rtc/pkg/tutk/dtls"
 	"github.com/pion/rtp"
 )
 
@@ -25,6 +26,20 @@ func NewProducer(rawURL string) (*Producer, error) {
 	if err != nil {
 		return nil, err
 	}
+	return newProducer(client, rawURL)
+}
+
+// NewSearchProducer is NewProducer with the camera found by a LAN search
+// (DialSearch). Its RemoteAddr is the address the search found.
+func NewSearchProducer(rawURL string, targets []dtls.SearchTarget) (*Producer, error) {
+	client, err := DialSearch(rawURL, targets)
+	if err != nil {
+		return nil, err
+	}
+	return newProducer(client, rawURL)
+}
+
+func newProducer(client *Client, rawURL string) (*Producer, error) {
 
 	u, _ := url.Parse(rawURL)
 	query := u.Query()
